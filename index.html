@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Placares da Copa — Matriz de Frequência</title>
+<style>
+  :root{
+    --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3;
+    --muted:#8b949e; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:radial-gradient(1200px 600px at 50% -100px, #1a2333 0%, var(--bg) 60%);
+    color:var(--text); font-family:'Segoe UI', system-ui, sans-serif;
+    min-height:100vh; padding:32px 16px;
+  }
+  .wrap{max-width:980px; margin:0 auto;}
+  h1{font-size:1.7rem; font-weight:700; text-align:center; letter-spacing:-.5px;}
+  h1 .ball{font-size:1.4rem;}
+  .sub{color:var(--muted); text-align:center; margin:6px 0 28px; font-size:.95rem;}
+  .controls{
+    display:flex; flex-wrap:wrap; gap:14px; justify-content:center;
+    background:var(--card); border:1px solid var(--border); border-radius:14px;
+    padding:18px; margin-bottom:24px;
+  }
+  .ctrl{display:flex; flex-direction:column; gap:5px;}
+  .ctrl label{font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:600;}
+  select{
+    background:#0d1117; color:var(--text); border:1px solid var(--border);
+    border-radius:8px; padding:8px 10px; font-size:.95rem; min-width:160px;
+    cursor:pointer; outline:none;
+  }
+  select:focus{border-color:var(--accent);}
+  .swap{align-self:flex-end; background:#21262d; border:1px solid var(--border); color:var(--text);
+    border-radius:8px; padding:8px 12px; cursor:pointer; font-size:1rem;}
+  .swap:hover{border-color:var(--accent);}
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:14px;
+    padding:24px; margin-bottom:24px;
+  }
+  .stats{display:flex; gap:24px; justify-content:center; flex-wrap:wrap; margin-bottom:18px;}
+  .stat{text-align:center;}
+  .stat .v{font-size:1.5rem; font-weight:700; color:var(--accent);}
+  .stat .k{font-size:.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;}
+  .matrix-wrap{overflow-x:auto; display:flex; justify-content:center;}
+  table{border-collapse:separate; border-spacing:4px;}
+  th{font-size:.85rem; color:var(--muted); font-weight:600; padding:4px;}
+  th.axis{color:var(--text); font-size:.8rem; text-transform:uppercase; letter-spacing:.06em;}
+  td.cell{
+    width:74px; height:58px; border-radius:8px; text-align:center; vertical-align:middle;
+    cursor:pointer; transition:transform .1s, outline .1s; position:relative;
+    outline:1px solid transparent;
+  }
+  td.cell:hover{transform:scale(1.06); outline:1px solid var(--accent); z-index:2;}
+  td.cell.sel{outline:2px solid var(--accent);}
+  .freq{font-size:1.02rem; font-weight:700; display:block;}
+  .cnt{font-size:.68rem; opacity:.75; display:block;}
+  .legend{display:flex; align-items:center; gap:8px; justify-content:center; margin-top:16px; font-size:.78rem; color:var(--muted);}
+  .grad{width:180px; height:10px; border-radius:5px;
+    background:linear-gradient(to right, #161b22, #0e4429, #006d32, #26a641, #39d353);}
+  #matchlist{display:none;}
+  #matchlist h3{font-size:1rem; margin-bottom:10px;}
+  #matchlist ul{list-style:none; max-height:260px; overflow-y:auto;}
+  #matchlist li{
+    padding:7px 10px; border-bottom:1px solid var(--border); font-size:.9rem;
+    display:flex; justify-content:space-between; gap:12px;
+  }
+  #matchlist li .meta{color:var(--muted); font-size:.8rem; white-space:nowrap;}
+  footer{text-align:center; color:var(--muted); font-size:.78rem; margin-top:8px;}
+  footer a{color:var(--accent); text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="ball">⚽</span> Placares da Copa do Mundo</h1>
+  <p class="sub">Frequência histórica de cada placar, 1930–2022 · estilo correlation matrix</p>
+
+  <div class="controls">
+    <div class="ctrl"><label>Copa</label>
+      <select id="gender">
+        <option value="M">Masculina</option>
+        <option value="F">Feminina</option>
+        <option value="A">Ambas</option>
+      </select>
+    </div>
+    <div class="ctrl"><label>Time 1 (linhas)</label><select id="team1"></select></div>
+    <button class="swap" id="swap" title="Inverter times">⇄</button>
+    <div class="ctrl"><label>Time 2 (colunas)</label><select id="team2"></select></div>
+    <div class="ctrl"><label>Fase</label>
+      <select id="stage">
+        <option value="all">Todas as fases</option>
+        <option value="grupos">Fase de grupos</option>
+        <option value="mata">Eliminatórias (todas)</option>
+        <option value="oitavas">Oitavas de final</option>
+        <option value="quartas">Quartas de final</option>
+        <option value="semis">Semifinais</option>
+        <option value="terceiro">Disputa de 3º lugar</option>
+        <option value="final">Final</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div class="stat"><div class="v" id="nmatches">0</div><div class="k">Jogos</div></div>
+      <div class="stat"><div class="v" id="topscore">–</div><div class="k">Placar mais comum</div></div>
+      <div class="stat"><div class="v" id="avggoals">–</div><div class="k">Média de gols</div></div>
+    </div>
+    <div class="matrix-wrap" id="matrix"></div>
+    <div class="legend">0 <div class="grad"></div> máx · célula mostra fração dos jogos (0–1)</div>
+  </div>
+
+  <div class="card" id="matchlist">
+    <h3 id="mlTitle"></h3>
+    <ul id="mlItems"></ul>
+  </div>
+
+  <footer>Dados: <a href="https://github.com/jfjelstul/worldcup" target="_blank">Fjelstul World Cup Database</a> · placares de 90min + prorrogação</footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+// MATCHES: [gender, year, stage, team1, score1, team2, score2]
+const MAXG = 5; // bucket "5+"
+const $ = id => document.getElementById(id);
+const stageNames = {grupos:'Fase de grupos', mata:'Eliminatórias', oitavas:'Oitavas', quartas:'Quartas', semis:'Semifinais', terceiro:'3º lugar', final:'Final', all:'Todas as fases'};
+const KO = new Set(['oitavas','quartas','semis','terceiro','final']);
+
+function teamsFor(gender){
+  const s = new Set();
+  for(const m of MATCHES){
+    if(gender!=='A' && m[0]!==gender) continue;
+    s.add(m[3]); s.add(m[5]);
+  }
+  return [...s].sort((a,b)=>a.localeCompare(b,'pt'));
+}
+
+function fillTeamSelects(){
+  const g = $('gender').value;
+  const teams = teamsFor(g);
+  for(const id of ['team1','team2']){
+    const sel = $(id), prev = sel.value;
+    sel.innerHTML = '<option value="__all__">Geral (todos)</option>' +
+      teams.map(t=>`<option value="${t}">${t}</option>`).join('');
+    sel.value = teams.includes(prev) || prev==='__all__' ? prev : '__all__';
+  }
+}
+
+function stageOk(st, sel){
+  if(sel==='all') return true;
+  if(sel==='mata') return KO.has(st);
+  return st===sel;
+}
+
+// Returns list of oriented results {g1,g2,label,meta} given filters
+function filtered(){
+  const gen = $('gender').value, t1 = $('team1').value, t2 = $('team2').value, st = $('stage').value;
+  const out = [];
+  for(const m of MATCHES){
+    const [g, year, stage, a, sa, b, sb] = m;
+    if(gen!=='A' && g!==gen) continue;
+    if(!stageOk(stage, st)) continue;
+    const meta = `${g==='F'?'Copa Feminina ':''}${year} · ${stageNames[stage]||stage}`;
+    const orientations = [];
+    if(t1==='__all__' && t2==='__all__'){
+      orientations.push([a,sa,b,sb],[b,sb,a,sa]); // simétrico
+    } else if(t2==='__all__'){
+      if(a===t1) orientations.push([a,sa,b,sb]);
+      if(b===t1) orientations.push([b,sb,a,sa]);
+    } else if(t1==='__all__'){
+      if(b===t2) orientations.push([a,sa,b,sb]);
+      if(a===t2) orientations.push([b,sb,a,sa]);
+    } else {
+      if(a===t1 && b===t2) orientations.push([a,sa,b,sb]);
+      if(b===t1 && a===t2) orientations.push([b,sb,a,sa]);
+    }
+    for(const [x,sx,y,sy] of orientations)
+      out.push({g1:sx, g2:sy, label:`${x} ${sx} × ${sy} ${y}`, meta});
+  }
+  return out;
+}
+
+function colorFor(t){ // t in 0..1 (relative to max)
+  if(t<=0) return {bg:'#1b2129', fg:'#566069'};
+  const stops = [[14,68,41],[0,109,50],[38,166,65],[57,211,83]];
+  const x = Math.min(t,1)*(stops.length-1);
+  const i = Math.min(Math.floor(x), stops.length-2), f = x-i;
+  const c = stops[i].map((v,k)=>Math.round(v+(stops[i+1][k]-v)*f));
+  return {bg:`rgb(${c})`, fg: t>0.05 ? '#fff' : '#c9d1d9'};
+}
+
+let selectedCell = null;
+
+function render(){
+  const data = filtered();
+  const both = $('team1').value==='__all__' && $('team2').value==='__all__';
+  const nMatches = both ? data.length/2 : data.length;
+
+  const N = MAXG+1;
+  const counts = Array.from({length:N},()=>Array(N).fill(0));
+  const lists  = Array.from({length:N},()=>Array.from({length:N},()=>[]));
+  let goals = 0;
+  for(const d of data){
+    const i = Math.min(d.g1, MAXG), j = Math.min(d.g2, MAXG);
+    counts[i][j]++; lists[i][j].push(d);
+    goals += d.g1 + d.g2;
+  }
+  const total = data.length;
+  const maxC = Math.max(1, ...counts.flat());
+
+  $('nmatches').textContent = nMatches;
+  $('avggoals').textContent = nMatches ? ((goals*(both?0.5:1))/nMatches).toFixed(2) : '–';
+
+  let best = null;
+  for(let i=0;i<N;i++) for(let j=0;j<N;j++)
+    if(!best || counts[i][j]>counts[best[0]][best[1]]) best=[i,j];
+  $('topscore').textContent = total ? `${lbl(best[0])}×${lbl(best[1])}` : '–';
+
+  const t1n = name($('team1').value), t2n = name($('team2').value);
+  let html = `<table><tr><th></th><th></th><th class="axis" colspan="${N}">${t2n} (gols)</th></tr><tr><th></th><th></th>`;
+  for(let j=0;j<N;j++) html += `<th>${lbl(j)}</th>`;
+  html += '</tr>';
+  for(let i=0;i<N;i++){
+    html += '<tr>';
+    html += i===0 ? `<th class="axis" rowspan="${N}" style="writing-mode:vertical-rl;transform:rotate(180deg);padding:0 6px;">${t1n} (gols)</th>` : '';
+    html += `<th>${lbl(i)}</th>`;
+    for(let j=0;j<N;j++){
+      const c = counts[i][j], frac = total? c/total : 0;
+      const {bg,fg} = colorFor(c/maxC);
+      html += `<td class="cell" data-i="${i}" data-j="${j}" style="background:${bg};color:${fg}"
+        title="${lbl(i)}×${lbl(j)} — ${c} jogo(s), ${(frac*100).toFixed(1)}%">
+        <span class="freq">${frac.toFixed(2)}</span><span class="cnt">${c}</span></td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  $('matrix').innerHTML = html;
+  $('matchlist').style.display = 'none';
+  selectedCell = null;
+
+  document.querySelectorAll('td.cell').forEach(td=>{
+    td.onclick = () => showMatches(+td.dataset.i, +td.dataset.j, lists, td);
+  });
+}
+
+function lbl(i){ return i===MAXG ? '5+' : i; }
+function name(v){ return v==='__all__' ? 'Geral' : v; }
+
+function showMatches(i,j,lists,td){
+  if(selectedCell) selectedCell.classList.remove('sel');
+  td.classList.add('sel'); selectedCell = td;
+  const items = lists[i][j];
+  $('mlTitle').textContent = `Placar ${lbl(i)}×${lbl(j)} — ${items.length} jogo(s)`;
+  $('mlItems').innerHTML = items.length
+    ? items.sort((a,b)=>a.meta.localeCompare(b.meta)).map(d=>`<li><span>${d.label}</span><span class="meta">${d.meta}</span></li>`).join('')
+    : '<li>Nenhum jogo com esse placar.</li>';
+  $('matchlist').style.display = 'block';
+  $('matchlist').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+$('swap').onclick = () => {
+  const a = $('team1').value; $('team1').value = $('team2').value; $('team2').value = a; render();
+};
+$('gender').onchange = () => { fillTeamSelects(); render(); };
+for(const id of ['team1','team2','stage']) $(id).onchange = render;
+
+fillTeamSelects();
+render();
+</script>
+</body>
+</html>
